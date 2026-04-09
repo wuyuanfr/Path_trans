@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}实时翻译 - 医学翻译平台{% endblock %}
+
+{% block content %}
+<div x-data="translator()" class="space-y-4">
+  <!-- Header -->
+  <div class="flex items-center justify-between flex-wrap gap-3">
+    <h1 class="text-2xl font-bold text-gray-800">实时翻译</h1>
+    <div class="flex items-center gap-3 flex-wrap">
+      <!-- Direction Toggle -->
+      <div class="flex items-center bg-white border rounded-lg p-1 shadow-sm">
+        <button @click="direction='en_to_zh'"
+          :class="direction==='en_to_zh' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'"
+          class="px-4 py-1.5 rounded-md text-sm font-medium transition">EN → 中文</button>
+        <button @click="direction='zh_to_en'"
+          :class="direction==='zh_to_en' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'"
+          class="px-4 py-1.5 rounded-md text-sm font-medium transition">中文 → EN</button>
+      </div>
+      <!-- 改进②：领域选择器 -->
+      <select x-model="domain" class="border rounded-lg px-3 py-2 text-sm bg-white shadow-sm">
+        <option value="medical">通用医学</option>
+        <option value="pathology">病理学</option>
+        <option value="radiology">放射科</option>
+        <option value="lab">检验科</option>
+        <option value="pharmacy">药学</option>
+      </select>
+      <!-- Model Selector -->
+      <select x-model="backend" class="border rounded-lg px-3 py-2 text-sm bg-white shadow-sm">
+        <option value="ollama">本地模型 (Ollama)</option>
+        <option value="openai">API 模型 (OpenAI)</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Translation Area -->
+  <div class="grid grid-cols-2 gap-4">
+    <!-- Source -->
+    <div class="bg-white rounded-xl shadow-sm border flex flex-col">
+      <div class="flex items-center justify-between px-4 py-2 border-b bg-gray-50 rounded-t-xl">
+        <span class="text-sm font-semibold text-gray-600" x-text="direction==='en_to_zh' ? '英文原文' : '中文原文'"></span>
+        <div class="flex items-center gap-3">
+          <!-- 改进④：长文本提示 -->
+          <span x-show="sourceText.length > 1000" x-cloak
+                class="text-xs text-amber-500">
+            长文本将自动分段翻译
+          </span>
+          <button @click="clearSource" class="text-xs text-gray-400 hover:text-gray-600">清空</button>
+        </div>
+      </div>
+      <textarea
+        x-model="sourceText"
+        @keydown.ctrl.enter="translate"
+        placeholder="在此输入医学文本（Ctrl+Enter 翻译）..."
+        class="flex-1 p-4 text-sm resize-none outline-none rounded-b-xl min-h-64 font-mono leading-relaxed"
+      ></textarea>
+      <div class="flex items-center justify-between px-4 py-2 border-t text-xs text-gray-400">
+        <span x-text="`${sourceText.length} 字符`"></span>
+        <button @click="translate" :disabled="loading || !sourceText.trim()"
+          class="px-5 py-1.5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700
+                 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 transition">
+          <span class="spinner" x-show="loading" x-cloak></span>
+          <span x-text="loading ? '翻译中...' : '翻译'"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Target -->
+    <div class="bg-white rounded-xl shadow-sm border flex flex-col">
+      <div class="flex items-center justify-between px-4 py-2 border-b bg-gray-50 rounded-t-xl">
+        <span class="text-sm font-semibold text-gray-600" x-text="direction==='en_to_zh' ? '中文译文' : '英文译文'"></span>
+        <button @click="copyResult" x-show="translatedText" x-cloak
+                class="text-xs text-blue-500 hover:text-blue-700">复制</button>
+      </div>
+      <div class="flex-1 p-4 text-sm font-mono leading-relaxed min-h-64 whitespace-pre-wrap text-gray-800"
+           x-text="translatedText || (loading ? '' : '翻译结果将显示在此处...')"
+           :class="!translatedText && !loading ? 'text-gray-400 italic' : ''">
+      </div>
+      <!-- Meta bar -->
+      <div x-show="meta.model_name" x-cloak
+           class="px-4 py-2 border-t text-xs text-gray-400 flex items-center justify-between gap-2">
+        <span x-text="`${meta.model_name} · ${meta.duration_ms}ms · ${meta.tokens_used} tokens`
+          + (meta.segments_count > 1 ? ` · ${meta.segments_count} 段` : '')"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 改进③：术语验证警告面板 -->
+  <div x-show="termWarnings.length > 0" x-cloak
+       class="bg-white border rounded-xl shadow-sm overflow-hidden">
+    <div class="px-4 py-2 bg-gray-50 border-b flex items-center justify-between">
+      <span class="text-sm font-semibold text-gray-600">术语验证结果</span>
+      <span class="text-xs text-gray-400"
+            x-text="`命中 ${termWarnings.length} 条术语`"></span>
+    </div>
+    <div class="divide-y">
+      <template x-for="w in termWarnings" :key="w.source">
+        <div class="px-4 py-2 flex items-center gap-4 text-sm">
+          <!-- 状态徽章 -->
+          <span class="w-14 text-center text-xs font-medium px-2 py-0.5 rounded-full flex-shrink-0"
+            :class="{
+              'bg-green-100 text-green-700': w.status === 'ok',
+              'bg-blue-100 text-blue-700':  w.status === 'fixed',
+              'bg-amber-100 text-amber-700': w.status === 'missing',
+            }"
+            x-text="{ok:'正确', fixed:'已修正', missing:'缺失'}[w.status]">
+          </span>
+          <span class="font-mono text-blue-800" x-text="w.source"></span>
+          <span class="text-gray-400">→</span>
+          <span class="font-mono text-green-800" x-text="w.expected"></span>
+          <span x-show="w.status === 'missing'"
+                class="text-xs text-amber-600 ml-auto">建议人工核查</span>
+        </div>
+      </template>
+    </div>
+  </div>
+
+  <!-- Error Banner -->
+  <div x-show="error && !loading" x-cloak
+       class="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm">
+    <span x-text="error"></span>
+  </div>
+</div>
+
+<script>
+function translator() {
+  return {
+    direction: 'en_to_zh',
+    domain: 'medical',               // 改进②
+    backend: 'ollama',
+    sourceText: '',
+    translatedText: '',
+    loading: false,
+    error: '',
+    meta: {},
+    termWarnings: [],                // 改进③
+
+    async translate() {
+      if (!this.sourceText.trim() || this.loading) return;
+      this.loading = true;
+      this.error = '';
+      this.translatedText = '';
+      this.termWarnings = [];
+      try {
+        const resp = await fetch('/api/translate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: this.sourceText,
+            direction: this.direction,
+            backend: this.backend,
+            domain: this.domain,    // 改进②
+          }),
+        });
+        if (!resp.ok) {
+          const err = await resp.json();
+          throw new Error(err.detail || '翻译失败');
+        }
+        const data = await resp.json();
+        this.translatedText = data.translated_text;
+        this.meta = data;
+        // 改进③：只展示 fixed 和 missing 的，ok 不打扰用户
+        this.termWarnings = (data.term_warnings || []).filter(
+          w => w.status !== 'ok'
+        );
+      } catch (e) {
+        this.error = e.message;
+      } finally {
+        this.loading = false;
+      }
+    },
+
+    clearSource() {
+      this.sourceText = '';
+      this.translatedText = '';
+      this.error = '';
+      this.meta = {};
+      this.termWarnings = [];
+    },
+
+    async copyResult() {
+      if (this.translatedText) {
+        await navigator.clipboard.writeText(this.translatedText);
+      }
+    },
+  };
+}
+</script>
+{% endblock %}

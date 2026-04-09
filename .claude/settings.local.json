@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip install:*)",
+      "Bash(pip index:*)",
+      "Bash(pip list:*)",
+      "Bash(python -c \"from backend.app.main import app; print\\(''Import OK''\\)\")",
+      "Bash(python -c \":*)",
+      "Bash(netstat -ano)",
+      "Bash(taskkill /PID 60824 /F)",
+      "Bash(taskkill /PID 52736 /F)",
+      "Bash(cmd //c \"taskkill /PID 60824 /F\")",
+      "Bash(findstr :8000)",
+      "Bash(python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --log-level warning)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8000/)",
+      "Bash(curl -s http://localhost:8000/batch -o /dev/null -w \"%{http_code}\")",
+      "Bash(curl -s http://localhost:8000/terminology -o /dev/null -w \" %{http_code}\")",
+      "Bash(curl -s http://localhost:8000/history -o /dev/null -w \" %{http_code}\")",
+      "Bash(curl -s http://localhost:8000/settings -o /dev/null -w \" %{http_code}\")",
+      "Bash(curl -s http://localhost:8000/api/system/status)",
+      "Bash(python -m json.tool)",
+      "Bash(curl -s http://localhost:8000/api/terminology?limit=5)",
+      "Bash(python -c ':*)",
+      "Bash(python:*)",
+      "Bash(curl -s \"http://localhost:8000/api/terminology?limit=3&direction=en_to_zh\")",
+      "Bash(curl -sL \"https://cdn.tailwindcss.com\" -o tailwind.js)",
+      "Bash(curl -sL \"https://unpkg.com/htmx.org@1.9.12/dist/htmx.min.js\" -o htmx.min.js)",
+      "Bash(curl -sL \"https://unpkg.com/alpinejs@3.14.3/dist/cdn.min.js\" -o alpine.min.js)",
+      "Bash(cmd //c \"taskkill /F /IM python.exe\")",
+      "Bash(curl -s -o /dev/null -w \"/ : %{http_code}\\\\n\" http://localhost:8000/)",
+      "Bash(curl -s -o /dev/null -w \"/static/vendor/htmx.min.js : %{http_code}\\\\n\" http://localhost:8000/static/vendor/htmx.min.js)",
+      "Bash(curl -s -o /dev/null -w \"/static/vendor/tailwind.js : %{http_code}\\\\n\" http://localhost:8000/static/vendor/tailwind.js)",
+      "Bash(curl -s -o /dev/null -w \"/static/vendor/alpine.min.js : %{http_code}\\\\n\" http://localhost:8000/static/vendor/alpine.min.js)",
+      "Bash(curl -s -o /dev/null -w \"/ %{http_code}\\\\n\" http://localhost:8000/)",
+      "Bash(curl -s -o /dev/null -w \"/api/system/status %{http_code}\\\\n\" http://localhost:8000/api/system/status)"
+    ]
+  }
+}

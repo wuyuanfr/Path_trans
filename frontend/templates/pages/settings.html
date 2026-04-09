@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}设置 - 医学翻译平台{% endblock %}
+
+{% block content %}
+<div x-data="settingsPage()" class="max-w-2xl space-y-6">
+  <h1 class="text-2xl font-bold text-gray-800">系统设置</h1>
+
+  <!-- Model Status -->
+  <div class="bg-white rounded-xl shadow-sm border p-6 space-y-4">
+    <h2 class="text-base font-semibold text-gray-700">模型后端状态</h2>
+    <div class="space-y-3">
+      <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+        <div>
+          <div class="font-medium text-sm">本地模型 (Ollama)</div>
+          <div class="text-xs text-gray-400" x-text="status.ollama_url"></div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span :class="status.ollama_ok ? 'bg-green-500' : 'bg-red-400'" class="w-2.5 h-2.5 rounded-full"></span>
+          <span class="text-sm" :class="status.ollama_ok ? 'text-green-600' : 'text-red-500'"
+                x-text="status.ollama_ok ? '在线' : '离线'"></span>
+        </div>
+      </div>
+      <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+        <div>
+          <div class="font-medium text-sm">API 模型 (OpenAI)</div>
+          <div class="text-xs text-gray-400" x-text="status.openai_url"></div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span :class="status.openai_ok ? 'bg-green-500' : 'bg-gray-300'" class="w-2.5 h-2.5 rounded-full"></span>
+          <span class="text-sm" :class="status.openai_ok ? 'text-green-600' : 'text-gray-400'"
+                x-text="status.openai_ok ? '在线' : (status.openai_configured ? '离线' : '未配置')"></span>
+        </div>
+      </div>
+    </div>
+    <button @click="checkStatus" class="text-sm text-blue-500 hover:text-blue-700">重新检测</button>
+  </div>
+
+  <!-- Config Info -->
+  <div class="bg-white rounded-xl shadow-sm border p-6 space-y-3">
+    <h2 class="text-base font-semibold text-gray-700">当前配置</h2>
+    <div class="text-sm text-gray-500 space-y-2">
+      <div class="flex justify-between">
+        <span>默认后端</span><span class="font-mono" x-text="config.default_backend"></span>
+      </div>
+      <div class="flex justify-between">
+        <span>Ollama 模型</span><span class="font-mono" x-text="config.ollama_model"></span>
+      </div>
+      <div class="flex justify-between">
+        <span>OpenAI 模型</span><span class="font-mono" x-text="config.openai_model"></span>
+      </div>
+      <div class="flex justify-between">
+        <span>最大批量行数</span><span class="font-mono" x-text="config.max_batch_size"></span>
+      </div>
+      <div class="flex justify-between">
+        <span>翻译超时</span><span class="font-mono" x-text="`${config.timeout}s`"></span>
+      </div>
+    </div>
+    <p class="text-xs text-gray-400 pt-2">
+      如需修改配置，请编辑服务器上的 <code>.env</code> 文件后重启服务。
+    </p>
+  </div>
+</div>
+
+<script>
+function settingsPage() {
+  return {
+    status: { ollama_ok: false, openai_ok: false, openai_configured: false, ollama_url: '', openai_url: '' },
+    config: {},
+
+    async init() {
+      await this.checkStatus();
+    },
+
+    async checkStatus() {
+      const data = await (await fetch('/api/system/status')).json();
+      this.status = data.models;
+      this.config = data.config;
+    },
+  };
+}
+</script>
+{% endblock %}

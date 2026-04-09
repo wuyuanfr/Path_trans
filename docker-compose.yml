@@ -1,0 +1,59 @@
+services:
+  app:
+    image: medical-translator:latest
+    container_name: medical-translator-app
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - app_data:/app/data
+    environment:
+      - DATABASE_URL=sqlite:////app/data/translator.db
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - DEFAULT_MODEL_BACKEND=${DEFAULT_MODEL_BACKEND:-ollama}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen2.5:7b}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o}
+      - MAX_BATCH_SIZE=${MAX_BATCH_SIZE:-500}
+      - TRANSLATION_TIMEOUT=${TRANSLATION_TIMEOUT:-120}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    networks:
+      - translator-net
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: medical-translator-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    # GPU 支持（如有 NVIDIA GPU，取消注释）
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - translator-net
+
+volumes:
+  app_data:
+    driver: local
+  ollama_models:
+    driver: local
+
+networks:
+  translator-net:
+    driver: bridge

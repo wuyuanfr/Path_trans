@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}术语库 - 医学翻译平台{% endblock %}
+
+{% block content %}
+<div x-data="termPage()" class="space-y-5">
+  <div class="flex items-center justify-between">
+    <h1 class="text-2xl font-bold text-gray-800">医学术语库</h1>
+    <div class="flex gap-2">
+      <!-- Export -->
+      <a href="/api/terminology/export" class="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50 transition">导出 CSV</a>
+      <!-- Import -->
+      <label class="px-4 py-2 bg-gray-100 rounded-lg text-sm cursor-pointer hover:bg-gray-200 transition">
+        导入 CSV
+        <input type="file" accept=".csv" @change="importTerms($event)" class="hidden">
+      </label>
+      <!-- Add -->
+      <button @click="openAdd()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition">
+        + 添加术语
+      </button>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="flex gap-3 bg-white border rounded-xl p-3 shadow-sm">
+    <input x-model="search" @input.debounce.400ms="loadTerms()" type="text"
+      placeholder="搜索术语..." class="flex-1 border rounded-lg px-3 py-2 text-sm outline-blue-400">
+    <select x-model="filterDirection" @change="loadTerms()" class="border rounded-lg px-3 py-2 text-sm">
+      <option value="">全部方向</option>
+      <option value="en_to_zh">EN → 中文</option>
+      <option value="zh_to_en">中文 → EN</option>
+    </select>
+    <select x-model="filterDomain" @change="loadTerms()" class="border rounded-lg px-3 py-2 text-sm">
+      <option value="">全部领域</option>
+      <option value="medical">通用医学</option>
+      <option value="pathology">病理学</option>
+      <option value="pharmacy">药学</option>
+      <option value="radiology">放射科</option>
+      <option value="lab">检验科</option>
+    </select>
+  </div>
+
+  <!-- Term Table -->
+  <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+    <table class="w-full text-sm">
+      <thead class="bg-gray-50 border-b">
+        <tr>
+          <th class="px-4 py-3 text-left font-semibold text-gray-600">原文</th>
+          <th class="px-4 py-3 text-left font-semibold text-gray-600">译文</th>
+          <th class="px-4 py-3 text-left font-semibold text-gray-600">方向</th>
+          <th class="px-4 py-3 text-left font-semibold text-gray-600">领域</th>
+          <th class="px-4 py-3 text-left font-semibold text-gray-600">状态</th>
+          <th class="px-4 py-3 text-right font-semibold text-gray-600">操作</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y">
+        <template x-if="terms.length === 0">
+          <tr><td colspan="6" class="py-10 text-center text-gray-400">暂无术语，请导入或手动添加</td></tr>
+        </template>
+        <template x-for="term in terms" :key="term.id">
+          <tr class="hover:bg-gray-50">
+            <td class="px-4 py-3 font-mono text-blue-800" x-text="term.source_term"></td>
+            <td class="px-4 py-3 font-mono text-green-800" x-text="term.target_term"></td>
+            <td class="px-4 py-3 text-gray-500 text-xs" x-text="term.direction === 'en_to_zh' ? 'EN→中' : '中→EN'"></td>
+            <td class="px-4 py-3 text-gray-500 text-xs" x-text="term.domain"></td>
+            <td class="px-4 py-3">
+              <span :class="term.is_verified ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'"
+                    class="px-2 py-0.5 rounded-full text-xs font-medium"
+                    x-text="term.is_verified ? '已审核' : '待审核'"></span>
+            </td>
+            <td class="px-4 py-3 text-right space-x-3">
+              <button @click="openEdit(term)" class="text-blue-500 hover:text-blue-700 text-xs">编辑</button>
+              <button @click="deleteTerm(term.id)" class="text-red-400 hover:text-red-600 text-xs">删除</button>
+            </td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+    <div class="px-4 py-3 border-t text-xs text-gray-400 flex justify-between items-center">
+      <span x-text="`共 ${total} 条`"></span>
+      <div class="flex gap-2">
+        <button @click="prevPage" :disabled="page===1" class="px-3 py-1 border rounded hover:bg-gray-50 disabled:opacity-40">上一页</button>
+        <span x-text="`第 ${page} 页`"></span>
+        <button @click="nextPage" :disabled="page*pageSize>=total" class="px-3 py-1 border rounded hover:bg-gray-50 disabled:opacity-40">下一页</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Modal -->
+  <div x-show="showModal" x-cloak class="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
+      <h3 class="font-semibold text-lg" x-text="editId ? '编辑术语' : '添加术语'"></h3>
+      <div class="space-y-3">
+        <div>
+          <label class="text-sm font-medium text-gray-600">原文</label>
+          <input x-model="form.source_term" type="text" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+        </div>
+        <div>
+          <label class="text-sm font-medium text-gray-600">译文</label>
+          <input x-model="form.target_term" type="text" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-sm font-medium text-gray-600">方向</label>
+            <select x-model="form.direction" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+              <option value="en_to_zh">EN → 中文</option>
+              <option value="zh_to_en">中文 → EN</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-sm font-medium text-gray-600">领域</label>
+            <select x-model="form.domain" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+              <option value="medical">通用医学</option>
+              <option value="pathology">病理学</option>
+              <option value="pharmacy">药学</option>
+              <option value="radiology">放射科</option>
+              <option value="lab">检验科</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="text-sm font-medium text-gray-600">定义/备注（可选）</label>
+          <textarea x-model="form.definition" rows="2" class="w-full border rounded-lg px-3 py-2 text-sm mt-1 resize-none"></textarea>
+        </div>
+      </div>
+      <div class="flex justify-end gap-3 pt-2">
+        <button @click="showModal=false" class="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">取消</button>
+        <button @click="saveTerm" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function termPage() {
+  return {
+    terms: [], total: 0, page: 1, pageSize: 20,
+    search: '', filterDirection: '', filterDomain: '',
+    showModal: false, editId: null,
+    form: { source_term: '', target_term: '', direction: 'en_to_zh', domain: 'medical', definition: '' },
+
+    async init() { await this.loadTerms(); },
+
+    async loadTerms() {
+      const skip = (this.page - 1) * this.pageSize;
+      let url = `/api/terminology?skip=${skip}&limit=${this.pageSize}`;
+      if (this.search) url += `&search=${encodeURIComponent(this.search)}`;
+      if (this.filterDirection) url += `&direction=${this.filterDirection}`;
+      if (this.filterDomain) url += `&domain=${this.filterDomain}`;
+      const data = await (await fetch(url)).json();
+      this.terms = data.terms; this.total = data.total;
+    },
+
+    openAdd() {
+      this.editId = null;
+      this.form = { source_term: '', target_term: '', direction: 'en_to_zh', domain: 'medical', definition: '' };
+      this.showModal = true;
+    },
+
+    openEdit(term) {
+      this.editId = term.id;
+      this.form = { source_term: term.source_term, target_term: term.target_term,
+                    direction: term.direction, domain: term.domain, definition: term.definition || '' };
+      this.showModal = true;
+    },
+
+    async saveTerm() {
+      const url = this.editId ? `/api/terminology/${this.editId}` : '/api/terminology';
+      const method = this.editId ? 'PATCH' : 'POST';
+      const resp = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(this.form) });
+      if (resp.ok) { this.showModal = false; await this.loadTerms(); }
+      else { alert('保存失败: ' + (await resp.json()).detail); }
+    },
+
+    async deleteTerm(id) {
+      if (!confirm('确认删除该术语？')) return;
+      await fetch(`/api/terminology/${id}`, { method: 'DELETE' });
+      await this.loadTerms();
+    },
+
+    async importTerms(e) {
+      const file = e.target.files[0]; if (!file) return;
+      const fd = new FormData(); fd.append('file', file);
+      const resp = await fetch('/api/terminology/import', { method: 'POST', body: fd });
+      const data = await resp.json();
+      alert(`导入完成：新增 ${data.added} 条，跳过 ${data.skipped} 条`);
+      await this.loadTerms();
+      e.target.value = '';
+    },
+
+    prevPage() { if (this.page > 1) { this.page--; this.loadTerms(); } },
+    nextPage() { if (this.page * this.pageSize < this.total) { this.page++; this.loadTerms(); } },
+  };
+}
+</script>
+{% endblock %}

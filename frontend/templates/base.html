@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}医学翻译平台{% endblock %}</title>
+  <script src="/static/vendor/tailwind.js"></script>
+  <script src="/static/vendor/htmx.min.js"></script>
+  <script src="/static/vendor/alpine.min.js" defer></script>
+  <style>
+    [x-cloak] { display: none !important; }
+    .nav-active { @apply bg-blue-700 text-white; }
+    .spinner {
+      border: 3px solid #e5e7eb;
+      border-top: 3px solid #3b82f6;
+      border-radius: 50%;
+      width: 20px; height: 20px;
+      animation: spin 0.8s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800 min-h-screen flex flex-col">
+
+  <!-- Navbar -->
+  <nav class="bg-blue-800 text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+      <a href="/" class="text-xl font-bold tracking-wide flex items-center gap-2">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129"/>
+        </svg>
+        医学翻译平台
+      </a>
+      <div class="flex gap-1">
+        <a href="/" class="px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 transition
+          {% if request.url.path == '/' %}bg-blue-700{% endif %}">实时翻译</a>
+        <a href="/batch" class="px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 transition
+          {% if request.url.path == '/batch' %}bg-blue-700{% endif %}">批量处理</a>
+        <a href="/terminology" class="px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 transition
+          {% if request.url.path == '/terminology' %}bg-blue-700{% endif %}">术语库</a>
+        <a href="/history" class="px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 transition
+          {% if request.url.path == '/history' %}bg-blue-700{% endif %}">历史记录</a>
+        <a href="/settings" class="px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 transition
+          {% if request.url.path == '/settings' %}bg-blue-700{% endif %}">设置</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl mx-auto w-full px-4 py-6">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t text-center text-xs text-gray-400 py-3">
+    医院内部医学翻译平台 &nbsp;|&nbsp; 仅供内部使用
+  </footer>
+
+</body>
+</html>

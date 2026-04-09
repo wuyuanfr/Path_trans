@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.venv/
+venv/
+data/translator.db
+data/uploads/
+*.tar.gz
+deploy/
