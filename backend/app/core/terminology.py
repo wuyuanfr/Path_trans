@@ -6,11 +6,22 @@
 """
 from __future__ import annotations
 import re
+from dataclasses import dataclass
 from sqlalchemy.orm import Session
 from backend.app.db.models import TermEntry
 
-# ── 索引缓存 ──────────────────────────────────────────────────────────────────
-_term_index_cache: dict[str, tuple[int, re.Pattern | None, dict[str, TermEntry]]] = {}
+
+@dataclass(frozen=True)
+class TermData:
+    """纯数据快照，不依赖 SQLAlchemy Session，可安全跨请求缓存。"""
+    source_term: str
+    target_term: str
+    domain: str
+    priority: int
+
+
+# ── 索引缓存（存 TermData，而非 ORM 对象）────────────────────────────────────
+_term_index_cache: dict[str, tuple[int, re.Pattern | None, dict[str, TermData]]] = {}
 _cache_version: int = 0
 
 
@@ -22,19 +33,30 @@ def invalidate_term_index() -> None:
 
 def _build_index(
     direction: str, db: Session
-) -> tuple[re.Pattern | None, dict[str, TermEntry]]:
+) -> tuple[re.Pattern | None, dict[str, TermData]]:
     """
-    构建编译正则索引。
+    构建编译正则索引，将 ORM 对象立即转为 TermData 纯数据。
     按源词长度降序，确保长词组（如 squamous cell carcinoma）先于短词（carcinoma）匹配。
     """
-    terms = (
+    rows = (
         db.query(TermEntry)
         .filter(TermEntry.direction == direction)
         .order_by(TermEntry.priority.desc())
         .all()
     )
-    if not terms:
+    if not rows:
         return None, {}
+
+    # 立即提取为纯数据，脱离 Session 生命周期
+    terms = [
+        TermData(
+            source_term=r.source_term,
+            target_term=r.target_term,
+            domain=r.domain,
+            priority=r.priority,
+        )
+        for r in rows
+    ]
 
     term_map = {t.source_term.lower(): t for t in terms}
     sorted_terms = sorted(terms, key=lambda t: len(t.source_term), reverse=True)
@@ -47,7 +69,7 @@ def _build_index(
 
 def _get_index(
     direction: str, db: Session
-) -> tuple[re.Pattern | None, dict[str, TermEntry]]:
+) -> tuple[re.Pattern | None, dict[str, TermData]]:
     cached = _term_index_cache.get(direction)
     if cached is not None and cached[0] == _cache_version:
         return cached[1], cached[2]
@@ -61,13 +83,13 @@ def find_matching_terms(
     direction: str,
     db: Session,
     max_terms: int = 20,
-) -> list[TermEntry]:
+) -> list[TermData]:
     """改进①：单次正则扫描，O(n) 替代 O(n*m)。"""
     pattern, term_map = _get_index(direction, db)
     if pattern is None:
         return []
 
-    matched: list[TermEntry] = []
+    matched: list[TermData] = []
     seen: set[str] = set()
     for m in pattern.finditer(text):
         key = m.group(0).lower()
@@ -195,7 +217,7 @@ _DOMAIN_INSTRUCTIONS: dict[str, dict[str, str]] = {
 
 def build_system_prompt(
     direction: str,
-    matched_terms: list[TermEntry],
+    matched_terms: list[TermData],
     domain: str = "medical",
 ) -> str:
     """改进②：根据领域选择专业指令，再拼接术语约束。"""

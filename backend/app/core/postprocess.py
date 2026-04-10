@@ -15,7 +15,7 @@
 """
 from __future__ import annotations
 import re
-from backend.app.db.models import TermEntry
+from backend.app.core.terminology import TermData
 
 # 不做自动替换的通用高频词（太短或语义过于宽泛）
 _SKIP_AUTO_FIX = {
@@ -28,7 +28,7 @@ _SKIP_AUTO_FIX = {
 
 def verify_and_fix(
     translated: str,
-    matched_terms: list[TermEntry],
+    matched_terms: list[TermData],
     direction: str,
 ) -> tuple[str, list[dict]]:
     """
